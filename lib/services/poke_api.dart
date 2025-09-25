@@ -1,9 +1,36 @@
+// lib/services/poke_api.dart
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:pokedex/models/pokemon_model.dart';
 import 'package:logger/logger.dart';
 
 final logger = Logger();
+
+Future<Pokemon?> searchPokemonByName(String name) async {
+  final lowercaseName = name.toLowerCase();
+  final url = Uri.https(
+    'pokeapi.co',
+    '/api/v2/pokemon/$lowercaseName',
+  );
+
+  try {
+    final response = await http.get(url);
+
+    if (response.statusCode == 200) {
+      final jsonResponse = jsonDecode(response.body) as Map<String, dynamic>;
+      // Use the correct fromDetailedJson constructor
+      return Pokemon.fromDetailedJson(jsonResponse); 
+    } else if (response.statusCode == 404) {
+      logger.d('Pokémon no encontrado: $name');
+      return null;
+    } else {
+      throw Exception('Error en la búsqueda por nombre: ${response.statusCode}');
+    }
+  } catch (e) {
+    logger.e('Error al buscar el Pokémon $name: $e');
+    return null;
+  }
+}
 
 Future<List<Pokemon>> fetchPokemonList({int limit = 20, int offset = 0}) async {
   final url = Uri.https(
@@ -21,8 +48,8 @@ Future<List<Pokemon>> fetchPokemonList({int limit = 20, int offset = 0}) async {
     final jsonResponse = jsonDecode(response.body) as Map<String, dynamic>;
     final pokemonList = jsonResponse['results'] as List<dynamic>;
 
-    // Mapeamos la lista de JSON a una lista de objetos Pokemon
     final List<Pokemon> list = pokemonList.map((item) {
+      // Correctly use the fromListJson constructor here
       return Pokemon.fromListJson(item as Map<String, dynamic>);
     }).toList();
 
@@ -33,7 +60,6 @@ Future<List<Pokemon>> fetchPokemonList({int limit = 20, int offset = 0}) async {
 }
 
 Future<Pokemon> fetchPokemonDetails(int pokemonId) async {
-  // Petición al endpoint de "pokemon" para los detalles básicos (ej. imagen, tipos)
   final detailUrl = Uri.https('pokeapi.co', '/api/v2/pokemon/$pokemonId');
   final detailResponse = await http.get(detailUrl);
   if (detailResponse.statusCode != 200) {
@@ -41,7 +67,6 @@ Future<Pokemon> fetchPokemonDetails(int pokemonId) async {
   }
   final detailJson = jsonDecode(detailResponse.body) as Map<String, dynamic>;
 
-  // Petición al endpoint de "pokemon-species" para la descripción y la URL del grito
   final speciesUrl = Uri.https('pokeapi.co', '/api/v2/pokemon-species/$pokemonId');
   final speciesResponse = await http.get(speciesUrl);
   if (speciesResponse.statusCode != 200) {
@@ -49,7 +74,6 @@ Future<Pokemon> fetchPokemonDetails(int pokemonId) async {
   }
   final speciesJson = jsonDecode(speciesResponse.body) as Map<String, dynamic>;
 
-  // Extraer la descripción
   String description = 'Sin descripción.';
   final flavorTextEntries = speciesJson['flavor_text_entries'] as List;
   if (flavorTextEntries.isNotEmpty) {
@@ -60,15 +84,11 @@ Future<Pokemon> fetchPokemonDetails(int pokemonId) async {
     description = spanishEntry != null ? spanishEntry['flavor_text'].replaceAll('\n', ' ') : 'Sin descripción en español.';
   }
 
-  // Obtener la URL del grito
   final cryUrl = 'https://play.pokemonshowdown.com/audio/cries/${detailJson['name']}.mp3';
 
-  // Construir y retornar el objeto Pokemon con todos los detalles
-  final pokemon = Pokemon(
-    id: pokemonId,
-    name: detailJson['name'],
-    imageUrl: detailJson['sprites']['other']['official-artwork']['front_default'],
-    types: (detailJson['types'] as List).map((t) => t['type']['name'].toString()).toList(),
+  // Use the new fromDetailedJson constructor
+  final pokemon = Pokemon.fromDetailedJson(
+    detailJson,
     cryUrl: cryUrl,
     description: description,
   );

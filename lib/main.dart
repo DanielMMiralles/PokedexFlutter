@@ -3,6 +3,7 @@ import 'package:pokedex/models/pokemon_model.dart';
 import 'package:pokedex/services/poke_api.dart';
 import 'package:pokedex/widgets/pokemon_grid.dart';
 import 'package:pokedex/widgets/pagination_controls.dart';
+import 'package:pokedex/widgets/pokemon_search_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -31,6 +32,7 @@ class PokemonListPage extends StatefulWidget {
 class _PokemonListPageState extends State<PokemonListPage> {
   List<Pokemon> _pokemonList = [];
   bool _isLoading = true;
+  bool _hasError = false;
 
   int _currentPage = 0;
   final int _itemsPerPage = 20;
@@ -45,6 +47,7 @@ class _PokemonListPageState extends State<PokemonListPage> {
   Future<void> _loadPokemon({required int offset}) async {
     setState(() {
       _isLoading = true;
+      _hasError = false;
     });
 
     try {
@@ -61,6 +64,7 @@ class _PokemonListPageState extends State<PokemonListPage> {
     } catch (e) {
       setState(() {
         _isLoading = false;
+        _hasError = true;
       });
     }
   }
@@ -68,23 +72,45 @@ class _PokemonListPageState extends State<PokemonListPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pokedex')),
+      appBar: AppBar(
+        title: const Text('Pokedex'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const PokemonSearchPage(),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Expanded(child: PokemonGrid(pokemonList: _pokemonList)),
-                if (_totalPokemonCount > 0)
-                  PaginationControls(
-                    currentPage: _currentPage,
-                    totalPages: (_totalPokemonCount / _itemsPerPage)
-                        .ceil(), // Calculamos el total de páginas
-                    onPageChanged: (pageIndex) {
-                      _loadPokemon(offset: pageIndex * _itemsPerPage);
-                    },
-                  ),
-              ],
-            ),
+          : _hasError
+              ? const Center(
+                  child: Text('Error al cargar Pokémon. Intenta de nuevo.'),
+                )
+              : Column(
+                  children: [
+                    Expanded(
+                      child: PokemonGrid(
+                        pokemonList: _pokemonList,
+                      ),
+                    ),
+                    if (_totalPokemonCount > 0)
+                      PaginationControls(
+                        currentPage: _currentPage,
+                        totalPages: (_totalPokemonCount / _itemsPerPage).ceil(),
+                        onPageChanged: (pageIndex) {
+                          _loadPokemon(offset: pageIndex * _itemsPerPage);
+                        },
+                      ),
+                  ],
+                ),
     );
   }
 }

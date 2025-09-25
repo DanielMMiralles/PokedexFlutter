@@ -29,4 +29,23 @@ class Pokemon {
       types: [],
     );
   }
+
+    factory Pokemon.fromDetailedJson(Map<String, dynamic> json, {String? cryUrl, String? description}) {
+    final id = json['id'] as int;
+    final name = json['name'] as String;
+    final imageUrl = json['sprites']['other']['official-artwork']['front_default'];
+    
+    final types = (json['types'] as List)
+        .map((type) => type['type']['name'].toString())
+        .toList();
+
+    return Pokemon(
+      id: id,
+      name: name,
+      imageUrl: imageUrl,
+      types: types,
+      cryUrl: cryUrl,
+      description: description,
+    );
+  }
 }
