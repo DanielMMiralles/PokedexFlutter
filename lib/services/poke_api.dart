@@ -7,7 +7,7 @@ import 'package:logger/logger.dart';
 final logger = Logger();
 
 Future<Pokemon?> searchPokemonByName(String name) async {
-  final lowercaseName = name.toLowerCase();
+  final lowercaseName = name.toLowerCase(); 
   final url = Uri.https(
     'pokeapi.co',
     '/api/v2/pokemon/$lowercaseName',
@@ -29,6 +29,35 @@ Future<Pokemon?> searchPokemonByName(String name) async {
   } catch (e) {
     logger.e('Error al buscar el Pokémon $name: $e');
     return null;
+  }
+}
+
+Future<List<Pokemon>> fetchPokemonListWithDetails({int limit = 20, int offset = 0}) async {
+  final url = Uri.https(
+    'pokeapi.co',
+    '/api/v2/pokemon',
+    {
+      'limit': limit.toString(),
+      'offset': offset.toString(),
+    },
+  );
+
+  final response = await http.get(url);
+  
+  if (response.statusCode == 200) {
+    final jsonResponse = jsonDecode(response.body) as Map<String, dynamic>;
+    final pokemonList = jsonResponse['results'] as List<dynamic>;
+
+    // Concurrencia: buscamos los detalles de todos los Pokémon en paralelo
+    final detailsFutures = pokemonList.map((item) {
+      final url = item['url'] as String;
+      final id = int.parse(url.split('/').reversed.elementAt(1));
+      return fetchPokemonDetails(id);
+    });
+
+    return await Future.wait(detailsFutures);
+  } else {
+    throw Exception('Error al cargar la lista de Pokémon: ${response.statusCode}');
   }
 }
 
@@ -94,4 +123,31 @@ Future<Pokemon> fetchPokemonDetails(int pokemonId) async {
   );
 
   return pokemon;
+}
+
+Future<List<Pokemon>?> fetchPokemonListByType(String typeName) async {
+  final url = Uri.https('pokeapi.co', '/api/v2/type/$typeName');
+
+  try {
+    final response = await http.get(url);
+
+    if (response.statusCode == 200) {
+      final jsonResponse = jsonDecode(response.body) as Map<String, dynamic>;
+      final pokemonEntries = jsonResponse['pokemon'] as List;
+
+      final List<Pokemon> pokemonList = pokemonEntries.map((entry) {
+        final pokemonData = entry['pokemon'] as Map<String, dynamic>;
+        // Usamos fromListJson ya que la respuesta tiene el mismo formato
+        return Pokemon.fromListJson(pokemonData);
+      }).toList();
+
+      return pokemonList;
+    } else {
+      logger.e('Error al cargar la lista por tipo: ${response.statusCode}');
+      return null;
+    }
+  } catch (e) {
+    logger.e('Error al hacer la petición para el tipo $typeName: $e');
+    return null;
+  }
 }

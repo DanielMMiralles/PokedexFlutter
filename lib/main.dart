@@ -4,6 +4,7 @@ import 'package:pokedex/services/poke_api.dart';
 import 'package:pokedex/widgets/pokemon_grid.dart';
 import 'package:pokedex/widgets/pagination_controls.dart';
 import 'package:pokedex/widgets/pokemon_search_page.dart';
+import 'package:pokedex/widgets/type_buttons.dart';
 
 void main() {
   runApp(const MyApp());
@@ -30,43 +31,69 @@ class PokemonListPage extends StatefulWidget {
 }
 
 class _PokemonListPageState extends State<PokemonListPage> {
+  // Variables de estado
   List<Pokemon> _pokemonList = [];
   bool _isLoading = true;
   bool _hasError = false;
-
+  
+  String? _selectedType;
   int _currentPage = 0;
   final int _itemsPerPage = 20;
-  int _totalPokemonCount = 0;
-
+  int _totalPokemonCount = 1302;
+  
   @override
   void initState() {
     super.initState();
-    _loadPokemon(offset: _currentPage * _itemsPerPage);
+    _loadPokemonList();
   }
 
-  Future<void> _loadPokemon({required int offset}) async {
+  Future<void> _loadPokemonList() async {
     setState(() {
       _isLoading = true;
       _hasError = false;
     });
 
     try {
-      final pokemons = await fetchPokemonList(
-        limit: _itemsPerPage,
-        offset: _currentPage * _itemsPerPage,
-      );
-      setState(() {
-        _pokemonList = pokemons;
-        _isLoading = false;
-        _currentPage = offset ~/ _itemsPerPage;
-        _totalPokemonCount = 1302;
-      });
+      if (_selectedType != null) {
+        // Obtenemos la lista de URLs por tipo, luego los detalles de los primeros 20.
+        final typePokemons = (await fetchPokemonListByType(_selectedType!))!;
+        final paginatedPokemons = typePokemons.sublist(
+          _currentPage * _itemsPerPage, 
+          (_currentPage * _itemsPerPage + _itemsPerPage).clamp(0, typePokemons.length)
+        );
+        
+        final detailsFutures = paginatedPokemons.map((p) => fetchPokemonDetails(p.id));
+        _pokemonList = await Future.wait(detailsFutures);
+        _totalPokemonCount = typePokemons.length;
+
+      } else {
+        // Usamos el nuevo servicio para obtener la lista con detalles completos.
+        _pokemonList = await fetchPokemonListWithDetails(
+            limit: _itemsPerPage, offset: _currentPage * _itemsPerPage);
+        _totalPokemonCount = 1302; 
+      }
     } catch (e) {
+      _hasError = true;
+    } finally {
       setState(() {
         _isLoading = false;
-        _hasError = true;
       });
     }
+  }
+
+  void _onTypeSelected(String? type) {
+    setState(() {
+      _selectedType = type;
+      _currentPage = 0; // Reinicia a la primera página
+    });
+    _loadPokemonList();
+  }
+  
+  void _onPageChanged(int pageIndex) {
+    setState(() {
+      _currentPage = pageIndex;
+    });
+    _loadPokemonList();
   }
 
   @override
@@ -96,18 +123,18 @@ class _PokemonListPageState extends State<PokemonListPage> {
                 )
               : Column(
                   children: [
+                    TypeFilterButtons(onTypeSelected: _onTypeSelected),
+                    const Divider(),
                     Expanded(
                       child: PokemonGrid(
                         pokemonList: _pokemonList,
                       ),
                     ),
-                    if (_totalPokemonCount > 0)
+                    if (_totalPokemonCount > _itemsPerPage)
                       PaginationControls(
                         currentPage: _currentPage,
                         totalPages: (_totalPokemonCount / _itemsPerPage).ceil(),
-                        onPageChanged: (pageIndex) {
-                          _loadPokemon(offset: pageIndex * _itemsPerPage);
-                        },
+                        onPageChanged: _onPageChanged,
                       ),
                   ],
                 ),
